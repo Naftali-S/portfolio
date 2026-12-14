@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Technical write-up of my Hospital Triage App (Assignment 3): an emergency room waiting list built with Node.js, Express and MySQL."
+    />
+    <title>Naftali Segal | Hospital Triage App</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Skip link: first thing keyboard users reach; jumps past the nav to the content -->
+    <a href="#main" class="skip-link">Skip to main content</a>
+    <!-- === Header + Nav === -->
+    <!-- Same header as every page. "Projects" is marked active because the triage app is one of my projects. -->
+    <header class="site-header">
+      <a href="index.html" class="logo">Naftali Segal</a>
+      <!-- Menu button: only shown on phones. menu.js opens and closes the links. -->
+      <button
+        class="menu-toggle"
+        aria-expanded="false"
+        aria-controls="site-nav"
+        aria-label="Menu"
+      >
+        &#9776;
+      </button>
+      <nav id="site-nav" class="site-nav">
+        <ul class="nav-list">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="resume.html">Resume</a></li>
+          <li><a href="projects.html" class="active">Projects</a></li>
+          <li><a href="mailto:naftalisegals@gmail.com">Contact</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main id="main">
+      <!-- === Page intro === -->
+      <section class="page-intro">
+        <p class="eyebrow">CST3106 &middot; Assignment 3</p>
+        <h1>Hospital Triage App</h1>
+        <p class="tagline">
+          An emergency room waiting list. Triage staff manage the queue by how
+          severe each patient's condition is and how long they've waited, and
+          patients sign in to see their approximate wait.
+        </p>
+        <ul class="tags">
+          <li>Node.js</li>
+          <li>Express</li>
+          <li>MySQL</li>
+          <li>SQL (DDL &amp; DML)</li>
+          <li>REST API</li>
+          <li>Fetch API</li>
+          <li>HTML &amp; CSS</li>
+        </ul>
+        <!-- Two buttons: one primary action, one secondary (design system rule) -->
+        <div class="hero-buttons">
+          <a
+            href="https://github.com/Naftali-S/emergency-waitlist"
+            target="_blank"
+            class="btn btn-primary"
+            >View the code on GitHub</a
+          >
+          <a href="projects.html" class="btn btn-secondary">Back to projects</a>
+        </div>
+      </section>
+
+      <!-- === Overview === -->
+      <section class="projects" aria-labelledby="overview-heading">
+        <h2 id="overview-heading">Overview</h2>
+        <p>
+          The app has two sides. Triage staff sign in to add patients, see the
+          full waiting queue, change a patient's severity level and mark
+          patients as treated. Patients sign in with their last name and a
+          3-letter code from the triage nurse, and see how many people are
+          ahead of them and roughly how long they'll wait.
+        </p>
+        <p>
+          Severity uses the 5 levels of the Canadian Triage and Acuity Scale
+          (CTAS), from level 1 (resuscitation) to level 5 (non-urgent). The
+          queue is sorted by CTAS level first, then by arrival time, so within
+          the same level whoever has waited longest is seen first.
+        </p>
+        <figure class="project-figure">
+          <img
+            src="images/triage-queue.png"
+            alt="Staff waiting queue with five patients sorted by CTAS level, from 2 Emergent to 5 Non-Urgent. The level 2 patient has waited 26 minutes and is marked Over target in red"
+          />
+          <figcaption>
+            The staff waiting queue, sorted by CTAS level and then by arrival
+            time. Maria Lopez has waited 26 minutes against her level's
+            15-minute target, so she is marked Over target.
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- === Database === -->
+      <section class="projects" aria-labelledby="database-heading">
+        <h2 id="database-heading">The database</h2>
+        <p>
+          The data is stored in MySQL in two tables. <code>PRIORITIES</code>
+          holds the 5 CTAS levels and each level's target time.
+          <code>PATIENTS</code> holds everyone staff have registered, with a
+          foreign key to their CTAS level.
+        </p>
+
+        <!-- The diagram is tall and narrow, so it uses the narrow figure modifier -->
+        <figure class="project-figure figure-narrow">
+          <img
+            src="images/triage-erd.png"
+            alt="Entity-relationship diagram from MySQL Workbench: the PRIORITIES table (priority_id, level, name, approximate_time) linked one-to-many to the PATIENTS table (patient_id, first_name, last_name, code, chief_complaint, priority_id, arrival_time, status)"
+          />
+          <figcaption>
+            Entity-relationship diagram from MySQL Workbench. Each patient has
+            one CTAS level, and each level can belong to many patients.
+          </figcaption>
+        </figure>
+
+        <!-- Two cards side by side on desktop, stacked on phones (existing card-grid component) -->
+        <div class="card-grid card-grid-pairs">
+          <article class="card">
+            <h3>DDL: defining the tables</h3>
+            <p>
+              One script, <code>db/schema.sql</code>, creates the database and
+              both tables. Constraints keep the data valid:
+            </p>
+            <ul>
+              <li>
+                <code>PRIMARY KEY</code> with <code>AUTO_INCREMENT</code> on
+                both tables.
+              </li>
+              <li>
+                A <code>FOREIGN KEY</code> from
+                <code>PATIENTS.priority_id</code> to <code>PRIORITIES</code>.
+              </li>
+              <li>
+                <code>UNIQUE</code> on the CTAS level and on each patient's
+                code.
+              </li>
+              <li>
+                A <code>CHECK</code> that the level is between 1 and 5.
+              </li>
+              <li>
+                Defaults: <code>arrival_time</code> is set to the current time,
+                and <code>status</code> starts as <code>'waiting'</code>.
+              </li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <h3>DML: working with the data</h3>
+            <ul>
+              <li>
+                <code>INSERT</code> adds the 5 CTAS levels in the schema
+                script, and adds each new patient from the server.
+              </li>
+              <li>
+                <code>SELECT</code> with a <code>JOIN</code> builds the queue
+                from both tables.
+              </li>
+              <li>
+                <code>UPDATE</code> changes a patient's level or marks them
+                as treated.
+              </li>
+              <li>
+                <code>TIMESTAMPDIFF</code> works out how many minutes each
+                patient has waited.
+              </li>
+            </ul>
+            <p>
+              Treated patients are not deleted. Their status changes to
+              <code>'treated'</code>, so they can still sign in and see that
+              they've been seen.
+            </p>
+          </article>
+        </div>
+
+        <h3>The queue in SQL</h3>
+        <p>
+          The queue order comes straight from the database. Staff and patients
+          use the same <code>ORDER BY</code>, so a patient's place in line
+          always matches what staff see.
+        </p>
+        <!-- pre keeps the query's spacing and line breaks; the code-block class styles it -->
+        <pre class="code-block"><code>SELECT p.patient_id, p.first_name, p.last_name, p.code,
+       pr.level, pr.name AS priority_name, pr.approximate_time,
+       TIMESTAMPDIFF(MINUTE, p.arrival_time, NOW()) AS minutes_waited
+FROM PATIENTS p
+JOIN PRIORITIES pr ON pr.priority_id = p.priority_id
+WHERE p.status = 'waiting'
+ORDER BY pr.level, p.arrival_time, p.patient_id;</code></pre>
+      </section>
+
+      <!-- === Server and API === -->
+      <section class="projects" aria-labelledby="api-heading">
+        <h2 id="api-heading">The server and REST API</h2>
+        <p>
+          A Node.js and Express server connects the pages to the database.
+          The browser never talks to MySQL directly. Every action goes through
+          an API endpoint, and the server checks the input before running any
+          SQL.
+        </p>
+
+        <h3>REST API</h3>
+        <p>
+          Staff endpoints need a sign-in token. The patient endpoint only needs
+          the patient's last name and code.
+        </p>
+        <!-- The wrapper lets the table scroll sideways on small phones instead of breaking the layout -->
+        <div class="table-wrap">
+          <table class="data-table">
+            <caption>
+              Triage API endpoints
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Method</th>
+                <th scope="col">Endpoint</th>
+                <th scope="col">What it does</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>GET</code></td>
+                <td><code>/api/priorities</code></td>
+                <td>Gets the 5 CTAS levels for the dropdowns</td>
+              </tr>
+              <tr>
+                <td><code>POST</code></td>
+                <td><code>/api/staff/login</code></td>
+                <td>Checks the staff password and returns a token</td>
+              </tr>
+              <tr>
+                <td><code>POST</code></td>
+                <td><code>/api/staff/logout</code></td>
+                <td>Signs out by deleting the token (204 No Content)</td>
+              </tr>
+              <tr>
+                <td><code>POST</code></td>
+                <td><code>/api/staff/patients</code></td>
+                <td>Adds a patient and creates their code (201 Created)</td>
+              </tr>
+              <tr>
+                <td><code>GET</code></td>
+                <td><code>/api/staff/queue</code></td>
+                <td>Gets all waiting patients in queue order</td>
+              </tr>
+              <tr>
+                <td><code>PATCH</code></td>
+                <td><code>/api/staff/patients/:id/priority</code></td>
+                <td>Changes a patient's CTAS level</td>
+              </tr>
+              <tr>
+                <td><code>PATCH</code></td>
+                <td><code>/api/staff/patients/:id/treated</code></td>
+                <td>Marks a patient as treated</td>
+              </tr>
+              <tr>
+                <td><code>POST</code></td>
+                <td><code>/api/patient/status</code></td>
+                <td>Gets a patient's place in line and approximate wait</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <strong>Why these methods:</strong> <code>GET</code> only reads.
+          <code>POST</code> creates something new (a patient, a token).
+          <code>PATCH</code> changes one part of an existing patient, their
+          level or their status. The patient status check uses
+          <code>POST</code> so the last name and code go in the request body
+          instead of the URL. Errors return the right status code with a JSON
+          message: <code>400</code> for missing or invalid input,
+          <code>401</code> when staff aren't signed in, and <code>404</code>
+          when no matching patient is found.
+        </p>
+
+        <h3>How a patient checks their wait</h3>
+        <ol>
+          <li>
+            The patient enters their last name and code, and the page sends
+            them to <code>/api/patient/status</code> with <code>fetch</code>.
+          </li>
+          <li>
+            The server finds the patient. If they've been treated, it says so.
+          </li>
+          <li>
+            Otherwise it loads the waiting queue in the same order staff see,
+            and counts how many patients are ahead of them.
+          </li>
+          <li>
+            The approximate wait is the number of patients ahead times 15
+            minutes, a rough average time per patient.
+          </li>
+          <li>
+            The status page shows the result and checks again every 30
+            seconds, so the wait goes down as patients ahead are treated.
+          </li>
+        </ol>
+
+        <!-- Sign-in page and the status page it leads to, side by side on desktop -->
+        <div class="card-grid card-grid-pairs">
+          <figure class="project-figure">
+            <img
+              src="images/triage-patient-login.png"
+              alt="Patient sign-in page titled Check your wait, with the last name Roy and the code ECE entered"
+            />
+            <figcaption>
+              A patient signs in with their last name and code.
+            </figcaption>
+          </figure>
+          <figure class="project-figure">
+            <img
+              src="images/triage-status.png"
+              alt="Patient status page reading Hi Daniel, About 45 min, 3 patients ahead of you, with a note that the page updates every 30 seconds"
+            />
+            <figcaption>
+              Three patients are ahead, so the estimate is 3 &times; 15 = 45
+              minutes.
+            </figcaption>
+          </figure>
+        </div>
+
+        <h3>Sample response</h3>
+        <p>
+          The response from <code>POST /api/patient/status</code> behind the
+          status page above.
+        </p>
+        <pre class="code-block"><code>{
+  "firstName": "Daniel",
+  "status": "waiting",
+  "patientsAhead": 3,
+  "estimatedMinutes": 45
+}</code></pre>
+
+        <div class="card-grid">
+          <article class="card">
+            <h3>Express server</h3>
+            <ul>
+              <li>
+                <code>express.json()</code> middleware reads JSON request
+                bodies.
+              </li>
+              <li>
+                <code>express.static</code> serves the pages from
+                <code>public/</code>, so <code>/login</code> works without
+                <code>.html</code>.
+              </li>
+              <li>
+                Two Express Routers keep the staff and patient endpoints in
+                separate files.
+              </li>
+              <li>
+                The <code>mysql2</code> package connects to MySQL through a
+                connection pool, which keeps a few connections open and hands
+                one out per query.
+              </li>
+              <li>
+                Database settings and the staff password are read from a
+                <code>.env</code> file that is not committed to GitHub.
+              </li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <h3>Staff sign-in</h3>
+            <ul>
+              <li>
+                Staff share one password, stored in <code>.env</code>, since
+                the assignment only needs one admin role.
+              </li>
+              <li>
+                A correct password returns a random token from
+                <code>crypto.randomUUID()</code>.
+              </li>
+              <li>
+                The staff pages keep the token in
+                <code>sessionStorage</code> and send it in an
+                <code>Authorization: Bearer</code> header on every request.
+              </li>
+              <li>
+                A <code>requireStaff</code> middleware protects every staff
+                endpoint and returns <code>401</code> without a valid token.
+              </li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- === Front end === -->
+      <section class="projects" aria-labelledby="frontend-heading">
+        <h2 id="frontend-heading">The front end</h2>
+        <p>
+          The pages are plain HTML, CSS and JavaScript, with no framework.
+          Each page has its own script, and the staff pages share one file for
+          talking to the API.
+        </p>
+        <div class="card-grid card-grid-pairs">
+          <article class="card">
+            <h3>Fetch and async/await</h3>
+            <p>
+              Every request uses <code>fetch</code> with
+              <code>async</code>/<code>await</code>. The staff pages call a
+              shared <code>staffFetch()</code> function that adds the token to
+              the request. If the server answers <code>401</code>, it clears
+              the token and goes back to the sign-in page.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Live updates</h3>
+            <p>
+              The staff queue and the patient status page both refresh every
+              30 seconds with <code>setInterval</code>. The staff queue shows
+              how long each patient has waited, and flags
+              <strong>Over target</strong> when a patient has waited longer
+              than their CTAS level's target time.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Design system</h3>
+            <p>
+              The app's look came from a design system I wrote in Lab 10: a
+              calm clinical style with neutral greys, an indigo accent, and the
+              IBM Plex Sans and Mono fonts. Colours, fonts and sizes are CSS
+              custom properties, including one colour per CTAS level for the
+              level badges.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Phones and accessibility</h3>
+            <ul>
+              <li>
+                On small screens, the header links move into a menu button,
+                and each queue row becomes a card.
+              </li>
+              <li>
+                The menu button updates <code>aria-expanded</code>, so screen
+                readers know whether the menu is open.
+              </li>
+              <li>
+                Marking a patient as treated asks for confirmation first, since
+                it removes them from the queue.
+              </li>
+            </ul>
+          </article>
+        </div>
+
+        <figure class="project-figure figure-narrow">
+          <img
+            src="images/triage-intake.png"
+            alt="Add patient form with first name, last name, reason for visit and CTAS level fields, and below it a box reading Give this code to Emma Wilson: JRU"
+          />
+          <figcaption>
+            After staff add a patient, the form clears and shows the code the
+            server generated.
+          </figcaption>
+        </figure>
+
+        <figure class="project-figure">
+          <img
+            src="images/triage-mobile.png"
+            alt="The staff queue and the patient status page at phone width. Each queue row is shown as a card, and the header links are behind a menu button"
+          />
+          <figcaption>
+            At phone width, each queue row becomes a card and the header links
+            move into a menu button.
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- === Technologies === -->
+      <section class="projects" aria-labelledby="tech-heading">
+        <h2 id="tech-heading">Technologies used</h2>
+        <!-- Reuses the skills list style from the resume page -->
+        <dl class="skills card">
+          <dt>MySQL</dt>
+          <dd>
+            Relational database for the patients and CTAS levels, designed and
+            run in MySQL Workbench.
+          </dd>
+          <dt>SQL (DDL &amp; DML)</dt>
+          <dd>
+            Tables, keys and constraints; inserts, joins, updates and date
+            functions.
+          </dd>
+          <dt>Data schema &amp; ERD</dt>
+          <dd>
+            Two related tables, shown in an entity-relationship diagram.
+          </dd>
+          <dt>Node.js &amp; npm</dt>
+          <dd>
+            Running the server and managing the Express and mysql2 packages.
+          </dd>
+          <dt>Express</dt>
+          <dd>
+            Routers, middleware, static files and the REST API.
+          </dd>
+          <dt>JavaScript</dt>
+          <dd>
+            DOM manipulation, events, <code>fetch</code>,
+            <code>async</code>/<code>await</code> and
+            <code>sessionStorage</code>.
+          </dd>
+          <dt>HTML &amp; CSS</dt>
+          <dd>
+            Semantic markup, ARIA, design tokens, forms, tables and media
+            queries.
+          </dd>
+          <dt>Git &amp; GitHub</dt>
+          <dd>
+            Version control with small commits for each feature, in the order
+            the app was built.
+          </dd>
+        </dl>
+      </section>
+
+      <!-- === Highlights and challenges === -->
+      <section class="projects" aria-labelledby="challenges-heading">
+        <h2 id="challenges-heading">Highlights and challenges</h2>
+        <div class="card-grid card-grid-pairs">
+          <article class="card">
+            <h3>Scoping the database</h3>
+            <p>
+              My first design in Lab 11 had separate tables for visits, staff,
+              triage history and an audit log. For the assignment I simplified
+              it to two tables, which covers everything the app needs and kept
+              the code easier to follow.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Preventing SQL injection</h3>
+            <p>
+              Every query uses <code>?</code> placeholders instead of joining
+              user input into the SQL string, so a name or code typed into a
+              form can't change the query.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Unique patient codes</h3>
+            <p>
+              The server creates each 3-letter code and checks the database
+              before using it. If another patient already has that code, it
+              makes a new one.
+            </p>
+          </article>
+          <article class="card">
+            <h3>One source of truth for the queue</h3>
+            <p>
+              The patient's place in line is counted from the same SQL query
+              that builds the staff queue, so the two can never disagree.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- === Beyond the triage app === -->
+      <!-- Other course topics I learned but didn't need for the app (PD3 requirement) -->
+      <section class="projects" aria-labelledby="beyond-heading">
+        <h2 id="beyond-heading">
+          Beyond the triage app: what else I learned in CST3106
+        </h2>
+        <p>
+          The last part of the course covered more database and architecture
+          topics than the triage app needed. These are the ones I learned
+          about along the way.
+        </p>
+        <div class="card-grid card-grid-pairs">
+          <article class="card">
+            <h3>Transactions and ACID</h3>
+            <p>
+              A transaction groups several database changes so they either all
+              happen or none do. ACID (atomicity, consistency, isolation,
+              durability) describes how a database keeps data correct during
+              transactions, even when many users change it at once.
+            </p>
+          </article>
+          <article class="card">
+            <h3>PostgreSQL</h3>
+            <p>
+              PostgreSQL is an open-source object-relational database, known
+              for following the SQL standard closely. The course labs used it,
+              and I built my version with MySQL, which I already had set up.
+            </p>
+          </article>
+          <article class="card">
+            <h3>SOA, SOAP and web APIs</h3>
+            <p>
+              Service-oriented architecture builds an app from services that
+              talk over a network. Older web services use SOAP, with XML
+              messages described by a WSDL file. Web APIs like mine use REST,
+              HTTP methods and JSON, which is lighter and simpler.
+            </p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- === Footer === -->
+    <footer class="site-footer">
+      <p>&copy; 2026 Naftali Segal</p>
+      <ul class="footer-links">
+        <li>
+          <a href="https://github.com/Naftali-S" target="_blank">GitHub</a>
+        </li>
+        <li>
+          <a href="https://linkedin.com/in/naftali-segal" target="_blank"
+            >LinkedIn</a
+          >
+        </li>
+        <li><a href="mailto:naftalisegals@gmail.com">Email</a></li>
+      </ul>
+    </footer>
+    <!-- Opens and closes the phone menu -->
+    <script src="menu.js"></script>
+  </body>
+</html>
